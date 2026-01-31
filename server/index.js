@@ -23,8 +23,8 @@ app.use(cors());
 app.use(express.static(path.join(__dirname, '../dist')));
 
 // Catch-all route for SPA (must be after static files)
-// For Express 5, we use '/*' instead of '*' to avoid PathError
-app.get('/*', (req, res, next) => {
+// Using regex /.*/ to avoid PathError in Express 5 with path-to-regexp
+app.get(/.*/, (req, res, next) => {
   // If it's a request for a file (like .js or .css), don't serve index.html
   if (req.path.includes('.')) {
     return next();
