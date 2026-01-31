@@ -79,7 +79,7 @@ export const parseCommand = (input: string): Command | null => {
     // Check specific keywords for boundaries
     if (text.includes('four') || text.includes('boundary')) return { type: 'addRuns', args: { runs: 4, ballNumber } };
     if (text.includes('six')) return { type: 'addRuns', args: { runs: 6, ballNumber } };
-    if (text.includes('single')) return { type: 'addRuns', args: { runs: 1, ballNumber } };
+    if (text.includes('single') || text.includes('one run') || text === 'one') return { type: 'addRuns', args: { runs: 1, ballNumber } };
 
     // Check "1st ball 4" pattern (Ball context implies runs)
     if (ballNumber !== undefined) {

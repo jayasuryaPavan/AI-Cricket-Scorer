@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { io, Socket } from 'socket.io-client';
-import { ScoreState, BallEvent, MatchSettings, Team, Player } from './types';
+import { ScoreState, BallEvent, MatchSettings, Team, Player, InningsData } from './types';
 import { parseCommand } from './services/commandParser';
 import { MicrophoneIcon, PowerIcon } from './components/Icons';
 import SetupScreen from './components/SetupScreen';
@@ -32,7 +32,7 @@ const INITIAL_SCORE_STATE: ScoreState = {
     playersPerTeam: 3,
     isUnlimitedOvers: true,
     rules: 'STANDARD',
-    allowedRuns: [0, 1, 2, 3, 4, 5, 6], // All runs allowed by default
+    allowedRuns: [0, 1, 4, 6], // Box Cricket defaults: 0, 1, 4, 6
     allowedExtras: ['wide', 'no_ball'] // Common extras
   },
   teams: {
@@ -40,7 +40,9 @@ const INITIAL_SCORE_STATE: ScoreState = {
     teamB: { name: 'Team B', players: [] }
   },
   scorerId: null,
-  playerStats: {}
+  playerStats: {},
+  currentInnings: 1,
+  inningsHistory: []
 };
 
 const updatePlayerStats = (score: ScoreState, ball: BallEvent, isRevert: boolean = false) => {
@@ -112,7 +114,12 @@ const App: React.FC = () => {
           ...INITIAL_SCORE_STATE,
           ...parsed,
           // Ensure objects are not undefined even if ...parsed overrides them with undefined (unlikely but safe)
-          matchSettings: parsed.matchSettings || INITIAL_SCORE_STATE.matchSettings,
+          matchSettings: {
+            ...INITIAL_SCORE_STATE.matchSettings,
+            ...parsed.matchSettings,
+            allowedRuns: parsed.matchSettings?.allowedRuns || INITIAL_SCORE_STATE.matchSettings.allowedRuns,
+            allowedExtras: parsed.matchSettings?.allowedExtras || INITIAL_SCORE_STATE.matchSettings.allowedExtras
+          },
           teams: parsed.teams || INITIAL_SCORE_STATE.teams,
           status: parsed.status || INITIAL_SCORE_STATE.status
         };
@@ -254,8 +261,14 @@ const App: React.FC = () => {
       switch (type) {
         case 'miss':
         case 'addRuns':
-          newBallEvent.runs = args.runs as number;
-          newBallEvent.display = args.runs.toString();
+          const runs = args.runs as number;
+          // Validate that the runs are allowed based on settings
+          if (!newScore.matchSettings.allowedRuns.includes(runs)) {
+            console.warn(`Runs ${runs} not allowed based on match settings`);
+            return currentScore; // Don't record this delivery
+          }
+          newBallEvent.runs = runs;
+          newBallEvent.display = runs.toString();
           newBallEvent.isLegalDelivery = true;
 
           if (type === 'miss') {
@@ -329,6 +342,13 @@ const App: React.FC = () => {
           if (lastIdx >= 0) {
             newScore.recentThisOver[lastIdx].isWicket = true;
             newScore.recentThisOver[lastIdx].display = 'W (Miss)';
+            // Update bowler stats for the wicket
+            if (newScore.recentThisOver[lastIdx].bowlerId) {
+              const bowlerStats = newScore.playerStats[newScore.recentThisOver[lastIdx].bowlerId!];
+              if (bowlerStats) {
+                bowlerStats.wickets += 1;
+              }
+            }
           }
           newBallEvent.isWicket = true; // For logic below
         }
@@ -595,6 +615,25 @@ const App: React.FC = () => {
   const resetInnings = () => {
     const currentMaxWickets = score.matchSettings.maxWickets;
     const currentToss = score.tossResult;
+
+    // Determine which team batted in this innings
+    const battingTeam: 'Team A' | 'Team B' = currentToss?.decision === 'BAT'
+      ? currentToss.winner
+      : (currentToss?.winner === 'Team A' ? 'Team B' : 'Team A');
+
+    // Save current innings to history
+    const completedInnings: InningsData = {
+      battingTeam,
+      runs: score.runs,
+      wickets: score.wickets,
+      overs: score.overs,
+      balls: score.balls,
+      playerStats: { ...score.playerStats }
+    };
+
+    const inningsHistory = [...(score.inningsHistory || []), completedInnings];
+    const currentInnings = (score.currentInnings || 1) + 1;
+
     // Flip the decision for the new innings
     let newTossResult = currentToss;
     if (currentToss) {
@@ -624,7 +663,9 @@ const App: React.FC = () => {
       },
       teams: score.teams,
       tossResult: newTossResult,
-      playerStats: score.playerStats // Preserve stats!
+      playerStats: score.playerStats, // Preserve stats!
+      inningsHistory,
+      currentInnings
     };
     setScore(newScore);
     if (socketRef.current) {
@@ -780,21 +821,86 @@ const App: React.FC = () => {
       ) : (
         <div className="w-full max-w-md bg-gray-800 rounded-2xl shadow-2xl p-6 relative overflow-hidden">
           {score.inningsOver && (
-            <div className="absolute inset-0 bg-black bg-opacity-70 flex flex-col justify-center items-center z-10">
-              <h2 className="text-4xl font-bold mb-4">Innings Over</h2>
-              <button
-                onClick={resetInnings}
-                className="bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-6 rounded-lg transition-colors"
-              >
-                New Innings
-              </button>
-              {isScorer && (
-                <button
-                  onClick={clearLastDelivery}
-                  className="mt-4 bg-gray-600 hover:bg-gray-500 text-white font-bold py-2 px-6 rounded-lg transition-colors border border-gray-500"
-                >
-                  Edit / Undo Last Ball
-                </button>
+            <div className="absolute inset-0 bg-black bg-opacity-70 flex flex-col justify-center items-center z-10 p-6">
+              {score.currentInnings && score.currentInnings >= 2 ? (
+                // Match Summary
+                <>
+                  <h2 className="text-4xl font-bold mb-6 text-cyan-400">Match Complete!</h2>
+                  {score.inningsHistory && score.inningsHistory.length > 0 && (
+                    <div className="bg-gray-800 rounded-lg p-6 mb-4 w-full max-w-md">
+                      <div className="space-y-4">
+                        {score.inningsHistory.map((innings, idx) => (
+                          <div key={idx} className="border-b border-gray-700 pb-3 last:border-0">
+                            <div className="text-lg font-semibold text-white">
+                              {innings.battingTeam === 'Team A' ? score.teams.teamA.name : score.teams.teamB.name}
+                            </div>
+                            <div className="text-2xl font-bold text-cyan-400">
+                              {innings.runs}/{innings.wickets}
+                            </div>
+                            <div className="text-sm text-gray-400">
+                              ({innings.overs}.{innings.balls} overs)
+                            </div>
+                          </div>
+                        ))}
+                        <div className="border-b border-gray-700 pb-3">
+                          <div className="text-lg font-semibold text-white">
+                            {/* Second innings batting team is opposite of first */}
+                            {score.inningsHistory[0].battingTeam === 'Team A' ? score.teams.teamB.name : score.teams.teamA.name}
+                          </div>
+                          <div className="text-2xl font-bold text-cyan-400">
+                            {score.runs}/{score.wickets}
+                          </div>
+                          <div className="text-sm text-gray-400">
+                            ({score.overs}.{score.balls} overs)
+                          </div>
+                        </div>
+                      </div>
+                      {/* Winner Calculation */}
+                      {(() => {
+                        const firstInnings = score.inningsHistory[0];
+                        const secondInningsRuns = score.runs;
+                        const secondBattingTeam = firstInnings.battingTeam === 'Team A' ? score.teams.teamB.name : score.teams.teamA.name;
+                        const firstBattingTeam = firstInnings.battingTeam === 'Team A' ? score.teams.teamA.name : score.teams.teamB.name;
+
+                        const winner = secondInningsRuns > firstInnings.runs ? secondBattingTeam : firstBattingTeam;
+                        const margin = Math.abs(secondInningsRuns - firstInnings.runs);
+                        return (
+                          <div className="mt-4 pt-4 border-t border-gray-700 text-center">
+                            <div className="text-2xl font-bold text-green-400">{winner} Wins!</div>
+                            <div className="text-sm text-gray-300 mt-1">
+                              by {secondInningsRuns > firstInnings.runs ? `${margin} runs` : `${score.matchSettings.maxWickets - score.wickets} wickets`}
+                            </div>
+                          </div>
+                        );
+                      })()}
+                    </div>
+                  )}
+                  <button
+                    onClick={() => setShowScorecard(true)}
+                    className="bg-cyan-600 hover:bg-cyan-700 text-white font-bold py-2 px-6 rounded-lg transition-colors"
+                  >
+                    View Full Scorecard
+                  </button>
+                </>
+              ) : (
+                // Innings Over (First Innings)
+                <>
+                  <h2 className="text-4xl font-bold mb-4">Innings Over</h2>
+                  <button
+                    onClick={resetInnings}
+                    className="bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-6 rounded-lg transition-colors"
+                  >
+                    New Innings
+                  </button>
+                  {isScorer && (
+                    <button
+                      onClick={clearLastDelivery}
+                      className="mt-4 bg-gray-600 hover:bg-gray-500 text-white font-bold py-2 px-6 rounded-lg transition-colors border border-gray-500"
+                    >
+                      Edit / Undo Last Ball
+                    </button>
+                  )}
+                </>
               )}
             </div>
           )}

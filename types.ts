@@ -30,6 +30,17 @@ export interface MatchSettings {
   allowedExtras: ('wide' | 'no_ball' | 'leg_bye' | 'bye' | 'miss')[]; // 'miss' is specific to Box
 }
 
+export interface InningsData {
+  battingTeam: 'Team A' | 'Team B';
+  runs: number;
+  wickets: number;
+  overs: number;
+  balls: number;
+  playerStats: {
+    [playerId: string]: PlayerStats;
+  };
+}
+
 export interface ScoreState {
   // Game State
   status: 'SETUP' | 'TOSS' | 'OPENERS' | 'LIVE' | 'COMPLETED' | 'SELECT_BATSMAN' | 'SELECT_BOWLER';
@@ -73,6 +84,10 @@ export interface ScoreState {
   playerStats: {
     [playerId: string]: PlayerStats;
   };
+
+  // Innings History (for multi-innings matches)
+  inningsHistory?: InningsData[];
+  currentInnings?: number; // 1 or 2
 }
 
 export interface PlayerStats {

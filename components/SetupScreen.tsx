@@ -11,7 +11,11 @@ interface SetupScreenProps {
 }
 
 const SetupScreen: React.FC<SetupScreenProps> = ({ initialSettings, initialTeams, onStartMatch, isMatchStarted = false, onResumeMatch }) => {
-    const [settings, setSettings] = useState<MatchSettings>(initialSettings);
+    const [settings, setSettings] = useState<MatchSettings>({
+        ...initialSettings,
+        allowedRuns: initialSettings.allowedRuns || [0, 1, 4, 6],
+        allowedExtras: initialSettings.allowedExtras || ['wide', 'no_ball']
+    });
     const [teamA, setTeamA] = useState<Team>(initialTeams.teamA);
     const [teamB, setTeamB] = useState<Team>(initialTeams.teamB);
 
@@ -177,20 +181,22 @@ const SetupScreen: React.FC<SetupScreenProps> = ({ initialSettings, initialTeams
                 {/* Team A */}
                 <div className="bg-gray-700/30 p-4 rounded-lg">
                     <h3 className="text-xl font-bold mb-4 text-blue-400">Team A</h3>
-                    <div className="flex gap-2 mb-4">
-                        <input
-                            type="text"
-                            value={newPlayerA}
-                            onChange={(e) => setNewPlayerA(e.target.value)}
-                            onKeyDown={(e) => e.key === 'Enter' && addPlayer('A', newPlayerA)}
-                            placeholder="Add Player Name"
-                            className="flex-1 bg-gray-800 border border-gray-600 rounded px-3 py-2 text-sm"
-                        />
-                        <button
-                            onClick={() => addPlayer('A', newPlayerA)}
-                            className="bg-blue-600 px-3 py-2 rounded hover:bg-blue-700 text-sm"
-                        >Add</button>
-                    </div>
+                    {!isMatchStarted && (
+                        <div className="flex gap-2 mb-4">
+                            <input
+                                type="text"
+                                value={newPlayerA}
+                                onChange={(e) => setNewPlayerA(e.target.value)}
+                                onKeyDown={(e) => e.key === 'Enter' && addPlayer('A', newPlayerA)}
+                                placeholder="Add Player Name"
+                                className="flex-1 bg-gray-800 border border-gray-600 rounded px-3 py-2 text-sm"
+                            />
+                            <button
+                                onClick={() => addPlayer('A', newPlayerA)}
+                                className="bg-blue-600 px-3 py-2 rounded hover:bg-blue-700 text-sm"
+                            >Add</button>
+                        </div>
+                    )}
                     <ul className="space-y-2 max-h-60 overflow-y-auto">
                         {teamA.players.map(player => (
                             <li key={player.id} className="flex justify-between items-center bg-gray-800 p-2 rounded">
@@ -214,20 +220,22 @@ const SetupScreen: React.FC<SetupScreenProps> = ({ initialSettings, initialTeams
                 {/* Team B */}
                 <div className="bg-gray-700/30 p-4 rounded-lg">
                     <h3 className="text-xl font-bold mb-4 text-green-400">Team B</h3>
-                    <div className="flex gap-2 mb-4">
-                        <input
-                            type="text"
-                            value={newPlayerB}
-                            onChange={(e) => setNewPlayerB(e.target.value)}
-                            onKeyDown={(e) => e.key === 'Enter' && addPlayer('B', newPlayerB)}
-                            placeholder="Add Player Name"
-                            className="flex-1 bg-gray-800 border border-gray-600 rounded px-3 py-2 text-sm"
-                        />
-                        <button
-                            onClick={() => addPlayer('B', newPlayerB)}
-                            className="bg-green-600 px-3 py-2 rounded hover:bg-green-700 text-sm"
-                        >Add</button>
-                    </div>
+                    {!isMatchStarted && (
+                        <div className="flex gap-2 mb-4">
+                            <input
+                                type="text"
+                                value={newPlayerB}
+                                onChange={(e) => setNewPlayerB(e.target.value)}
+                                onKeyDown={(e) => e.key === 'Enter' && addPlayer('B', newPlayerB)}
+                                placeholder="Add Player Name"
+                                className="flex-1 bg-gray-800 border border-gray-600 rounded px-3 py-2 text-sm"
+                            />
+                            <button
+                                onClick={() => addPlayer('B', newPlayerB)}
+                                className="bg-green-600 px-3 py-2 rounded hover:bg-green-700 text-sm"
+                            >Add</button>
+                        </div>
+                    )}
                     <ul className="space-y-2 max-h-60 overflow-y-auto">
                         {teamB.players.map(player => (
                             <li key={player.id} className="flex justify-between items-center bg-gray-800 p-2 rounded">
