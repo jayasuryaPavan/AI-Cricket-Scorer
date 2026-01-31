@@ -22,6 +22,15 @@ app.use(cors());
 // Serve static files from the dist directory (when built)
 app.use(express.static(path.join(__dirname, '../dist')));
 
+// Catch-all route for SPA (must be after static files)
+app.get('*', (req, res, next) => {
+  // If it's a request for a file (like .js or .css), don't serve index.html
+  if (req.path.includes('.')) {
+    return next();
+  }
+  res.sendFile(path.join(__dirname, '../dist/index.html'));
+});
+
 const io = new Server(server, {
   cors: {
     origin: "*", // Allow all origins for local network access
@@ -150,7 +159,7 @@ io.on('connection', (socket) => {
   });
 });
 
-const PORT = 3001;
+const PORT = process.env.PORT || 3001;
 server.listen(PORT, '0.0.0.0', () => {
-  console.log(`Server is running on http://0.0.0.0:${PORT}`);
+  console.log(`Server is running on port ${PORT}`);
 });

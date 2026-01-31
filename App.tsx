@@ -150,8 +150,12 @@ const App: React.FC = () => {
 
   useEffect(() => {
     // Initialize Socket.io connection
-    // For local development, assume the server is on the same hostname at port 3001
-    const socket = io(`http://${window.location.hostname}:3001`);
+    // In production, connect to the same origin. In development, use port 3001.
+    const socketUrl = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'
+      ? `http://${window.location.hostname}:3001`
+      : undefined; // Auto-detect in production
+
+    const socket = io(socketUrl);
     socketRef.current = socket;
 
     socket.on('connect', () => {
